@@ -1,0 +1,105 @@
+name: Build AppleALC for MateBook E 2022
+
+on:
+  push:
+  workflow_dispatch:
+
+env:
+  ACID32: 1
+
+jobs:
+  build:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+        with: { path: mine }
+
+      - uses: actions/checkout@v5
+        with:
+          repository: acidanthera/AppleALC
+          path: upstream
+
+      - uses: actions/checkout@v5
+        with:
+          repository: acidanthera/MacKernelSDK
+          path: MacKernelSDK
+
+      - name: CI Bootstrap
+        run: |
+          src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/ocbuild/master/ci-bootstrap.sh) && eval "$src" || exit 1
+
+      - name: Lilu Bootstrap
+        run: |
+          src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/Lilu/master/Lilu/Scripts/bootstrap.sh) && eval "$src" || exit 1
+
+      - name: Install MacKernelSDK into upstream
+        run: cp -R MacKernelSDK upstream/MacKernelSDK
+
+      - name: Add layout 23 to CX8400
+        run: |
+          set -eux
+          python3 - <<'PY'
+import plistlib, shutil, pathlib
+root = pathlib.Path('upstream')
+dst  = root/'Resources'/'CX8400'
+mine = pathlib.Path('mine')/'Resources'/'CX8400'
+shutil.copy(mine/'layout23.xml',    dst/'layout23.xml')
+shutil.copy(mine/'Platforms23.xml', dst/'Platforms23.xml')
+info = plistlib.loads((dst/'Info.plist').read_bytes())
+ent  = plistlib.loads((mine/'entries.plist').read_bytes())
+info['Files']['Layouts']   = [e for e in info['Files']['Layouts']   if e['Id']!=23] + ent['Layouts']
+info['Files']['Platforms'] = [e for e in info['Files']['Platforms'] if e['Id']!=23] + ent['Platforms']
+(dst/'Info.plist').write_bytes(plistlib.dumps(info))
+print('entries:', [e['Id'] for e in info['Files']['Layouts']], [e['Id'] for e in info['Files']['Platforms']])
+PY
+          # upstream generate.sh packs all Resources/*.xml into .xml.zlib and builds kern_resources.cpp
+          ls -la upstream/Resources/CX8400/
+
+      - name: Build Release
+        working-directory: upstream
+        run: xcodebuild -jobs 1 -configuration Release -arch ACID32 -arch x86_64
+
+      - name: Verify layout 23 is embedded
+        working-directory: upstream
+        run: |
+          set -eux
+          KEXT=$(find build -name 'AppleALC.kext' -maxdepth 3 | head -1)
+          test -n "$KEXT"
+          # check the binary contains the 16-bit codec id used by CX11970 (0x20D0) entry, and that our
+          # layout data (DspGainStage name) got compiled in
+          BIN="$KEXT/Contents/MacOS/AppleALC"
+          # DspGainStage is a generic name present upstream too; verify our zlib blob instead
+          python3 - <<'PY'
+import glob, zlib, struct
+for f in glob.glob('upstream/build/**/AppleALC.kext/Contents/MacOS/AppleALC', recursive=True):
+    d=open(f,'rb').read()
+    # find zlib streams that decompress to XML containing layout 23
+    found=0
+    for i in range(0, len(d)-2):
+        if d[i]==0x78 and d[i+1] in (0x01,0x9c,0xda,0x5e):
+            try:
+                out=zlib.decompressobj()
+                x=out.decompress(d[i:])
+                if out.eof and b'Dsp2To4Splitter' in x and b'351346896' in x:
+                    if b'DspGainStage' in x:
+                        print('OK: layout23 with DspGainStage found in', f, 'size', len(x)); found+=1
+            except Exception: pass
+    if not found: raise SystemExit('layout23 with gain stage NOT found')
+PY
+          echo "build ok"
+
+      - name: Package kext
+        run: |
+          set -eux
+          KEXT=$(find upstream/build -name 'AppleALC.kext' -maxdepth 4 | head -1)
+          mkdir -p out
+          cp -R "$KEXT" out/
+          cd out && zip -qry -FS ../AppleALC-Layout23-MBE2022.zip AppleALC.kext
+          cd .. && shasum -a 256 AppleALC-Layout23-MBE2022.zip | tee sha256.txt
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: AppleALC-Layout23-MBE2022
+          path: |
+            AppleALC-Layout23-MBE2022.zip
+            sha256.txt
