@@ -7,40 +7,55 @@ on:
 
 jobs:
   build:
-    runs-on: macos-latest
+    runs-on: macos-15-intel
+
     steps:
-      - uses: actions/checkout@v5
+      - name: Checkout this repo
+        uses: actions/checkout@v5
         with:
           path: mine
 
-      - uses: actions/checkout@v5
+      - name: Checkout AppleALC
+        uses: actions/checkout@v5
         with:
           repository: acidanthera/AppleALC
           path: upstream
 
-      - uses: actions/checkout@v5
+      - name: Checkout MacKernelSDK
+        uses: actions/checkout@v5
         with:
           repository: acidanthera/MacKernelSDK
           path: MacKernelSDK
 
-      - name: Bootstrap CI environment
-        run: |
-          src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/ocbuild/master/ci-bootstrap.sh) && eval "$src" || exit 1
-
-      - name: Bootstrap Lilu
-        run: |
-          src=$(/usr/bin/curl -Lfs https://raw.githubusercontent.com/acidanthera/Lilu/master/Lilu/Scripts/bootstrap.sh) && eval "$src" || exit 1
+      - name: Checkout Lilu
+        uses: actions/checkout@v5
+        with:
+          repository: acidanthera/Lilu
+          path: Lilu-src
 
       - name: Install MacKernelSDK
-        run: cp -R MacKernelSDK upstream/MacKernelSDK
+        run: |
+          set -eux
+          cp -R MacKernelSDK upstream/MacKernelSDK
+          cp -R MacKernelSDK Lilu-src/MacKernelSDK
+
+      - name: Build Lilu SDK kext
+        working-directory: Lilu-src
+        run: xcodebuild -jobs 1 -configuration Debug -arch x86_64
+
+      - name: Install Lilu SDK
+        run: |
+          set -eux
+          cp -R Lilu-src/build/Debug/Lilu.kext upstream/Lilu.kext
+          test -f upstream/Lilu.kext/Contents/Resources/Headers/kern_api.hpp
 
       - name: Apply MateBook E 2022 layout 23
         run: python3 mine/scripts/apply_layout.py
 
-      - name: Show resources
+      - name: Show CX8400 resources
         run: ls -la upstream/Resources/CX8400/
 
-      - name: Build Release
+      - name: Build AppleALC Release
         working-directory: upstream
         run: xcodebuild -jobs 1 -configuration Release -arch x86_64
 
@@ -50,14 +65,16 @@ jobs:
       - name: Package kext
         run: |
           set -eux
-          KEXT=$(find upstream/build -name 'AppleALC.kext' -maxdepth 4 | head -1)
+          KEXT=$(find upstream/build -name 'AppleALC.kext' -maxdepth 5 | head -1)
           test -n "$KEXT"
+          echo "kext: $KEXT"
           mkdir -p out
           cp -R "$KEXT" out/
           cd out
           zip -qry -FS ../AppleALC-Layout23-MBE2022.zip AppleALC.kext
           cd ..
           shasum -a 256 AppleALC-Layout23-MBE2022.zip | tee sha256.txt
+          ls -la AppleALC-Layout23-MBE2022.zip
 
       - uses: actions/upload-artifact@v6
         with:
