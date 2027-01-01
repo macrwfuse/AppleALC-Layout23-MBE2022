@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Layouts</key>
+	<array>
+		<dict>
+			<key>Comment</key>
+			<string>MateBook E 2022 DRC-WXX 4ch speakers (SoftwareDSP +10dB)</string>
+			<key>Id</key>
+			<integer>23</integer>
+			<key>Path</key>
+			<string>layout23.xml</string>
+		</dict>
+	</array>
+	<key>Platforms</key>
+	<array>
+		<dict>
+			<key>Comment</key>
+			<string>MateBook E 2022 DRC-WXX 4ch speakers</string>
+			<key>Id</key>
+			<integer>23</integer>
+			<key>Path</key>
+			<string>Platforms23.xml</string>
+		</dict>
+	</array>
+</dict>
+</plist>
