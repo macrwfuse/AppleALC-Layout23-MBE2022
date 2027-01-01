@@ -10,7 +10,7 @@
 			<key>Id</key>
 			<integer>23</integer>
 			<key>Path</key>
-			<string>layout23.xml</string>
+			<string>layout23.xml.zlib</string>
 		</dict>
 	</array>
 	<key>Platforms</key>
@@ -21,7 +21,7 @@
 			<key>Id</key>
 			<integer>23</integer>
 			<key>Path</key>
-			<string>Platforms23.xml</string>
+			<string>Platforms23.xml.zlib</string>
 		</dict>
 	</array>
 </dict>
